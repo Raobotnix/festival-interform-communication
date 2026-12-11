@@ -1,0 +1,164 @@
+const encoder = new TextEncoder();
+const tokenLifetimeSeconds = 12 * 60 * 60;
+
+function jsonResponse(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+    },
+  });
+}
+
+function encodeBase64Url(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+}
+
+function decodeBase64Url(value) {
+  const normalized = value.replaceAll("-", "+").replaceAll("_", "/");
+  const binary = atob(normalized + "=".repeat((4 - (normalized.length % 4)) % 4));
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
+async function sign(payload, secret) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(payload));
+  return encodeBase64Url(new Uint8Array(signature));
+}
+
+async function createToken(secret) {
+  const payload = encodeBase64Url(
+    encoder.encode(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + tokenLifetimeSeconds })),
+  );
+  return `${payload}.${await sign(payload, secret)}`;
+}
+
+async function isAuthorized(request, secret) {
+  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+  if (!token) return false;
+  const [payload, signature, extra] = token.split(".");
+  if (!payload || !signature || extra) return false;
+
+  try {
+    const key = await crypto.subtle.importKey(
+      "raw",
+      encoder.encode(secret),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["verify"],
+    );
+    const valid = await crypto.subtle.verify(
+      "HMAC",
+      key,
+      decodeBase64Url(signature),
+      encoder.encode(payload),
+    );
+    if (!valid) return false;
+    const claims = JSON.parse(new TextDecoder().decode(decodeBase64Url(payload)));
+    return Number.isInteger(claims.exp) && claims.exp > Math.floor(Date.now() / 1000);
+  } catch {
+    return false;
+  }
+}
+
+function isBoundedString(value, maximumLength) {
+  return typeof value === "string" && value.trim().length > 0 && value.length <= maximumLength;
+}
+
+function isValidState(state) {
+  if (!state || typeof state !== "object" || !Array.isArray(state.waffles) || !Array.isArray(state.players)) {
+    return false;
+  }
+  if (state.waffles.length > 500 || state.players.length > 100) return false;
+
+  const validWaffles = state.waffles.every((waffle) =>
+    waffle &&
+    isBoundedString(waffle.id, 80) &&
+    isBoundedString(waffle.recipient, 80) &&
+    isBoundedString(waffle.from, 80) &&
+    (waffle.note === "" || (typeof waffle.note === "string" && waffle.note.length <= 160)) &&
+    typeof waffle.fulfilled === "boolean" &&
+    typeof waffle.createdAt === "string",
+  );
+  const validPlayers = state.players.every((player) =>
+    player &&
+    isBoundedString(player.id, 80) &&
+    isBoundedString(player.name, 80) &&
+    Number.isInteger(player.keepyUppies) &&
+    player.keepyUppies >= 0 &&
+    player.keepyUppies <= 1_000_000 &&
+    Number.isInteger(player.shotsOnGoal) &&
+    player.shotsOnGoal >= 0 &&
+    player.shotsOnGoal <= 1_000_000,
+  );
+
+  return validWaffles && validPlayers;
+}
+
+export async function onRequest(context) {
+  const { request, env } = context;
+  const url = new URL(request.url);
+
+  if (url.pathname === "/api/login" && request.method === "POST") {
+    if (!env.DASHBOARD_PASSWORD || !env.TOKEN_SECRET) {
+      return jsonResponse({ error: "Dashboard authentication is not configured." }, 500);
+    }
+
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return jsonResponse({ error: "Invalid request body." }, 400);
+    }
+    if (typeof body?.password !== "string" || body.password !== env.DASHBOARD_PASSWORD) {
+      return jsonResponse({ error: "Incorrect password." }, 401);
+    }
+    return jsonResponse({ token: await createToken(env.TOKEN_SECRET) });
+  }
+
+  if (url.pathname === "/api/state" && (request.method === "GET" || request.method === "PUT")) {
+    if (!env.TOKEN_SECRET || !(await isAuthorized(request, env.TOKEN_SECRET))) {
+      return jsonResponse({ error: "Please log in to continue." }, 401);
+    }
+    if (!env.DB) return jsonResponse({ error: "The D1 database binding DB is not configured." }, 500);
+
+    if (request.method === "GET") {
+      const row = await env.DB.prepare("SELECT data, revision FROM dashboard_state WHERE id = 1").first();
+      if (!row) return jsonResponse({ error: "Dashboard data is not initialized. Apply the D1 migration." }, 500);
+      return jsonResponse({ state: JSON.parse(row.data), revision: row.revision });
+    }
+
+    let state;
+    try {
+      state = await request.json();
+    } catch {
+      return jsonResponse({ error: "Invalid request body." }, 400);
+    }
+    if (!isValidState(state?.state) || !Number.isInteger(state.revision) || state.revision < 0) {
+      return jsonResponse({ error: "Dashboard data is invalid." }, 400);
+    }
+
+    const result = await env.DB.prepare(
+      "UPDATE dashboard_state SET data = ?, updated_at = ?, revision = revision + 1 WHERE id = 1 AND revision = ?",
+    ).bind(
+      JSON.stringify({ waffles: state.state.waffles, players: state.state.players }),
+      new Date().toISOString(),
+      state.revision,
+    ).run();
+    if (!result.meta?.changes) {
+      return jsonResponse({ error: "Dashboard changed on another device." }, 409);
+    }
+    return jsonResponse({ revision: state.revision + 1 });
+  }
+
+  return jsonResponse({ error: "Not found." }, 404);
+}
