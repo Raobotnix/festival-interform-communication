@@ -1,0 +1,9 @@
+name = "charity-week-dashboard"
+compatibility_date = "2026-12-11"
+pages_build_output_dir = "./public"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "charity-week-dashboard"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+migrations_dir = "migrations"

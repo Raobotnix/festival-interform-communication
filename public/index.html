@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f2e9">
+    <meta name="description" content="Charity week waffle handoffs and sports day scoreboard.">
+    <title>Charity Week — Stall Dashboard</title>
+    <link rel="stylesheet" href="./styles.css">
+    <script src="./app.js" defer></script>
+  </head>
+  <body>
+    <main id="login-screen" class="login-screen" hidden>
+      <form id="login-form" class="login-card">
+        <div class="brand-mark" aria-hidden="true">CW</div>
+        <p class="eyebrow">CHARITY WEEK · FORM DASHBOARD</p>
+        <h1>Good things,<br><em>keeping score.</em></h1>
+        <p class="login-copy">Sign in to see waffle handoffs and the live stall scoreboard.</p>
+        <label for="password">Dashboard password</label>
+        <div class="password-row">
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+          <button class="button button-dark" type="submit">Enter <span aria-hidden="true">→</span></button>
+        </div>
+        <p id="login-error" class="form-message" role="status" aria-live="polite"></p>
+      </form>
+    </main>
+
+    <div id="dashboard" class="app-shell" hidden>
+      <header class="topbar">
+        <a class="brand" href="./" aria-label="Charity Week dashboard home">
+          <span class="brand-mark" aria-hidden="true">CW</span>
+          <span class="brand-name">CHARITY WEEK <span>/</span> STALL HQ</span>
+        </a>
+        <div class="topbar-right">
+          <span class="live-indicator"><span></span> LIVE BOARD</span>
+          <button id="logout-button" class="text-button" type="button">Log out</button>
+        </div>
+      </header>
+
+      <section class="page-heading">
+        <div>
+          <p class="eyebrow">THE FORM-TO-FORM DASHBOARD</p>
+          <h1>Good things,<br><em>keeping score.</em></h1>
+        </div>
+        <p class="heading-note">One place for every waffle promise<br>and every goal worth celebrating.</p>
+      </section>
+
+      <div id="dashboard-message" class="dashboard-message" role="status" aria-live="polite"></div>
+      <main id="workspace" class="workspace">
+        <section id="waffle-panel" class="panel waffle-panel" aria-labelledby="waffles-title">
+          <div class="panel-heading waffle-heading">
+            <div class="panel-title-group">
+              <span class="section-index">01 / HANDOFFS</span>
+              <h2 id="waffles-title">Waffles owed <span id="waffle-count" class="count-badge">0</span></h2>
+            </div>
+            <button id="minimize-button" class="icon-button minimize-button" type="button" aria-expanded="true" aria-controls="waffle-content" aria-label="Minimize waffle panel">
+              <span aria-hidden="true">−</span>
+            </button>
+          </div>
+          <div id="waffle-content" class="panel-content">
+            <p class="panel-intro">Make sure every promise makes it across the form line.</p>
+            <form id="waffle-form" class="entry-form">
+              <label>
+                <span>Waffle for</span>
+                <input name="recipient" maxlength="80" placeholder="Person's name" required>
+              </label>
+              <div class="form-row">
+                <label>
+                  <span>From form</span>
+                  <input name="from" maxlength="80" placeholder="Your form" required>
+                </label>
+                <label>
+                  <span>Note <i>optional</i></span>
+                  <input name="note" maxlength="160" placeholder="Any details">
+                </label>
+              </div>
+              <button class="button button-dark add-button" type="submit">Add waffle <span aria-hidden="true">+</span></button>
+            </form>
+            <div class="list-caption"><span>THE HANDOFF LIST</span><span id="waffle-total-label">0 TOTAL</span></div>
+            <ul id="waffle-list" class="waffle-list" aria-live="polite"></ul>
+            <p id="waffle-empty" class="empty-state">No waffles owed. A beautiful start.</p>
+          </div>
+        </section>
+
+        <div id="splitter" class="splitter" role="separator" aria-label="Resize dashboard panels" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="48" tabindex="0">
+          <span></span>
+        </div>
+
+        <section id="score-panel" class="panel score-panel" aria-labelledby="score-title">
+          <div class="panel-heading">
+            <div class="panel-title-group">
+              <span class="section-index">02 / THE FRIENDLY RIVALRY</span>
+              <h2 id="score-title">Stall scoreboard <span class="trophy" aria-hidden="true">✳</span></h2>
+            </div>
+            <span class="scoreboard-tag">SEASON 01</span>
+          </div>
+          <div class="score-content">
+            <p class="panel-intro">Every touch, every shot. Keep the good times rolling.</p>
+            <form id="player-form" class="player-form">
+              <label class="sr-only" for="player-name">Player name</label>
+              <input id="player-name" name="name" maxlength="80" placeholder="Add a player to the board..." required>
+              <button class="button button-coral" type="submit">Add player <span aria-hidden="true">+</span></button>
+            </form>
+            <div class="score-table-wrap">
+              <div class="score-table-head">
+                <span>PLAYER</span>
+                <span title="Keepy-uppies">KEEPY-<br>UPPIES</span>
+                <span title="Shots on goal">SHOTS ON<br>GOAL</span>
+                <span>POINTS</span>
+              </div>
+              <ol id="player-list" class="player-list" aria-live="polite"></ol>
+              <p id="player-empty" class="empty-state score-empty">Add your first player to start the scoreboard.</p>
+            </div>
+            <div class="score-legend"><span><i class="legend-dot coral"></i> Keepy-uppies</span><span><i class="legend-dot blue"></i> Shots on goal</span><span class="legend-note">Points = total actions</span></div>
+          </div>
+        </section>
+      </main>
+      <footer class="footer"><span>MADE FOR THE GOOD STUFF</span><span>SHARED LIVE BETWEEN FORMS <i></i></span></footer>
+    </div>
+  </body>
+</html>
