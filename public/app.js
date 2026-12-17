@@ -104,19 +104,16 @@ function renderWaffles() {
     if (waffle.note) details.append(makeElement("span", "waffle-note", waffle.note));
 
     const actions = makeElement("div", "waffle-actions");
-    if (canMarkServed && !waffle.fulfilled) {
-      const fulfill = makeElement("button", "fulfill-button", "Served");
-      fulfill.type = "button";
-      fulfill.setAttribute("aria-label", `Mark waffle for ${waffle.recipient} served`);
-      fulfill.title = "Mark served";
-      fulfill.addEventListener("click", () => updateWaffle(waffle.id, { fulfilled: true }));
-      actions.append(fulfill);
-    } else if (canEdit && waffle.fulfilled) {
-      const fulfill = makeElement("button", "fulfill-button", "↶");
-      fulfill.type = "button";
-      fulfill.setAttribute("aria-label", `Reopen waffle for ${waffle.recipient}`);
-      fulfill.title = "Reopen";
-      fulfill.addEventListener("click", () => updateWaffle(waffle.id, { fulfilled: false }));
+    if (canMarkServed) {
+      const fulfill = makeElement("input", "fulfill-checkbox");
+      fulfill.type = "checkbox";
+      fulfill.checked = waffle.fulfilled;
+      fulfill.disabled = waffle.fulfilled && !canEdit;
+      fulfill.setAttribute("aria-label", waffle.fulfilled
+        ? `Waffle for ${waffle.recipient} served`
+        : `Mark waffle for ${waffle.recipient} served`);
+      fulfill.title = waffle.fulfilled ? "Served" : "Mark served";
+      fulfill.addEventListener("change", () => updateWaffle(waffle.id, { fulfilled: fulfill.checked }));
       actions.append(fulfill);
     }
     if (canEdit) {
