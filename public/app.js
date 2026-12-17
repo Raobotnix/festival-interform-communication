@@ -76,6 +76,7 @@ function makeElement(tag, className, text) {
 function renderWaffles() {
   const privateAccess = role === "viewer" || role === "editor";
   const canEdit = role === "editor";
+  const canMarkServed = privateAccess;
   waffleGate.hidden = privateAccess;
   wafflePrivate.hidden = !privateAccess;
   waffleForm.hidden = !canEdit;
@@ -103,19 +104,28 @@ function renderWaffles() {
     if (waffle.note) details.append(makeElement("span", "waffle-note", waffle.note));
 
     const actions = makeElement("div", "waffle-actions");
-    if (canEdit) {
-      const fulfill = makeElement("button", "fulfill-button", waffle.fulfilled ? "↶" : "✓");
+    if (canMarkServed && !waffle.fulfilled) {
+      const fulfill = makeElement("button", "fulfill-button", "Served");
       fulfill.type = "button";
-      fulfill.setAttribute("aria-label", waffle.fulfilled
-        ? `Reopen waffle for ${waffle.recipient}`
-        : `Mark waffle for ${waffle.recipient} delivered`);
-      fulfill.title = waffle.fulfilled ? "Reopen" : "Mark delivered";
-      fulfill.addEventListener("click", () => updateWaffle(waffle.id, { fulfilled: !waffle.fulfilled }));
+      fulfill.setAttribute("aria-label", `Mark waffle for ${waffle.recipient} served`);
+      fulfill.title = "Mark served";
+      fulfill.addEventListener("click", () => updateWaffle(waffle.id, { fulfilled: true }));
+      actions.append(fulfill);
+    } else if (canEdit && waffle.fulfilled) {
+      const fulfill = makeElement("button", "fulfill-button", "↶");
+      fulfill.type = "button";
+      fulfill.setAttribute("aria-label", `Reopen waffle for ${waffle.recipient}`);
+      fulfill.title = "Reopen";
+      fulfill.addEventListener("click", () => updateWaffle(waffle.id, { fulfilled: false }));
+      actions.append(fulfill);
+    }
+    if (canEdit) {
       const remove = makeElement("button", "delete-button", "×");
       remove.type = "button";
       remove.setAttribute("aria-label", `Remove waffle for ${waffle.recipient}`);
       remove.addEventListener("click", () => removeWaffle(waffle.id));
-      actions.append(fulfill, remove);
+      remove.title = "Remove waffle";
+      actions.append(remove);
     }
     item.append(details, actions);
     waffleList.append(item);
@@ -214,8 +224,8 @@ async function loadPrivateState() {
   render();
 }
 
-async function commitChange(change) {
-  if (role !== "editor") {
+async function commitChange(change, viewerSafe = false) {
+  if (role !== "editor" && !(role === "viewer" && viewerSafe)) {
     setMessage("Sign in with the staff password to make changes.");
     return;
   }
@@ -263,9 +273,10 @@ async function commitChange(change) {
 }
 
 function updateWaffle(id, updates) {
+  const viewerSafe = Object.keys(updates).length === 1 && updates.fulfilled === true;
   return commitChange(() => {
     state.waffles = state.waffles.map((waffle) => waffle.id === id ? { ...waffle, ...updates } : waffle);
-  });
+  }, viewerSafe);
 }
 
 function removeWaffle(id) {

@@ -114,6 +114,19 @@ function isValidState(state) {
   return validWaffles && validPlayers;
 }
 
+function canViewerMarkWafflesServed(currentState, nextState) {
+  if (JSON.stringify(currentState.players) !== JSON.stringify(nextState.players)) return false;
+  if (currentState.waffles.length !== nextState.waffles.length) return false;
+
+  return currentState.waffles.every((waffle, index) => {
+    const nextWaffle = nextState.waffles[index];
+    const { fulfilled, ...details } = waffle;
+    const { fulfilled: nextFulfilled, ...nextDetails } = nextWaffle;
+    return JSON.stringify(details) === JSON.stringify(nextDetails) &&
+      (!fulfilled || nextFulfilled);
+  });
+}
+
 export async function onRequest(context) {
   const { request, env } = context;
   const url = new URL(request.url);
@@ -171,10 +184,6 @@ export async function onRequest(context) {
       if (!row) return jsonResponse({ error: "Dashboard data is not initialized. Apply the D1 migration." }, 500);
       return jsonResponse({ state: JSON.parse(row.data), revision: row.revision, role: claims.role });
     }
-    if (claims.role !== "editor") {
-      return jsonResponse({ error: "Editor access is required to change the dashboard." }, 403);
-    }
-
     let state;
     try {
       state = await request.json();
@@ -183,6 +192,22 @@ export async function onRequest(context) {
     }
     if (!isValidState(state?.state) || !Number.isInteger(state.revision) || state.revision < 0) {
       return jsonResponse({ error: "Dashboard data is invalid." }, 400);
+    }
+
+    if (claims.role === "viewer") {
+      const currentRow = await env.DB.prepare(
+        "SELECT data, revision FROM dashboard_state WHERE id = 1",
+      ).first();
+      if (!currentRow) {
+        return jsonResponse({ error: "Dashboard data is not initialized. Apply the D1 migration." }, 500);
+      }
+      if (currentRow.revision !== state.revision) {
+        return jsonResponse({ error: "Dashboard changed on another device." }, 409);
+      }
+      const currentState = JSON.parse(currentRow.data);
+      if (!canViewerMarkWafflesServed(currentState, state.state)) {
+        return jsonResponse({ error: "Viewer access can only mark waffles as served." }, 403);
+      }
     }
 
     const result = await env.DB.prepare(

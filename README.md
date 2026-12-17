@@ -57,13 +57,15 @@ until they expire.
 ## Access levels
 
 - Anyone can view the live scoreboard; no login is needed.
-- Enter `VIEW_PASSWORD` in the waffle panel to see who is owed a waffle.
+- Enter `VIEW_PASSWORD` in the waffle panel to see who is owed a waffle and
+  mark a handoff as served.
 - The low-key star button at the bottom-right opens staff login. `DASHBOARD_PASSWORD`
   enables adding/removing players, changing scores, and managing waffle
   handoffs. Staff can also see handoffs.
 
 The API only returns scoreboard data from its public endpoint. Waffle handoffs
-require a signed viewer or staff token; only staff tokens can modify data.
+require a signed viewer or staff token; viewers can mark waffles served, while
+only staff can add, reopen, or remove handoffs and change scores.
 Changes are shared through D1, conflicting edits are retried, and open
 dashboards refresh scores and names every minute. Use **Refresh** beside the
 scoreboard title to fetch the latest results immediately.
@@ -77,8 +79,9 @@ check.
 ## Use
 
 Add a person, the form sending the waffle, and an optional note to the waffle
-panel after staff sign-in. Mark the waffle delivered when it has been handed
-over. Add players to the scoreboard, then use the `+`/`−` controls to update
+panel after staff sign-in. Viewers and staff can mark a waffle served when it
+has been handed over; staff can reopen or remove handoffs. Add players to the
+scoreboard, then use the `+`/`−` controls to update
 each event's score. Drag the divider to choose the panel ratio; the waffle
 panel can also be minimized. The panel ratio is saved in the current browser.
 
