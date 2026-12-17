@@ -58,14 +58,21 @@ until they expire.
 
 - Anyone can view the live scoreboard; no login is needed.
 - Enter `VIEW_PASSWORD` in the waffle panel to see who is owed a waffle.
-- The low-key star button in the header opens staff login. `DASHBOARD_PASSWORD`
+- The low-key star button at the bottom-right opens staff login. `DASHBOARD_PASSWORD`
   enables adding/removing players, changing scores, and managing waffle
   handoffs. Staff can also see handoffs.
 
 The API only returns scoreboard data from its public endpoint. Waffle handoffs
 require a signed viewer or staff token; only staff tokens can modify data.
 Changes are shared through D1, conflicting edits are retried, and open
-dashboards refresh every five seconds.
+dashboards refresh scores and names every minute. Use **Refresh** beside the
+scoreboard title to fetch the latest results immediately.
+
+If viewer login reports that the password was not accepted, verify that
+`VIEW_PASSWORD` is set as a Cloudflare Pages secret for the deployed
+environment. If it says viewing is not configured, add that secret and
+redeploy. Staff login errors identify `DASHBOARD_PASSWORD` as the setting to
+check.
 
 ## Use
 
