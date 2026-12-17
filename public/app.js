@@ -105,16 +105,19 @@ function renderWaffles() {
 
     const actions = makeElement("div", "waffle-actions");
     if (canMarkServed) {
-      const fulfill = makeElement("input", "fulfill-checkbox");
-      fulfill.type = "checkbox";
-      fulfill.checked = waffle.fulfilled;
-      fulfill.disabled = waffle.fulfilled && !canEdit;
-      fulfill.setAttribute("aria-label", waffle.fulfilled
-        ? `Waffle for ${waffle.recipient} served`
-        : `Mark waffle for ${waffle.recipient} served`);
-      fulfill.title = waffle.fulfilled ? "Served" : "Mark served";
-      fulfill.addEventListener("change", () => updateWaffle(waffle.id, { fulfilled: fulfill.checked }));
-      actions.append(fulfill);
+      if (waffle.fulfilled && !canEdit) {
+        const status = makeElement("span", "waffle-served-status", "Served ✓");
+        status.setAttribute("aria-label", `Waffle for ${waffle.recipient} served`);
+        actions.append(status);
+      } else {
+        const fulfill = makeElement("button", "fulfill-button", waffle.fulfilled ? "Reopen" : "Mark served");
+        fulfill.type = "button";
+        fulfill.setAttribute("aria-label", waffle.fulfilled
+          ? `Reopen waffle for ${waffle.recipient}`
+          : `Mark waffle for ${waffle.recipient} served`);
+        fulfill.addEventListener("click", () => updateWaffle(waffle.id, { fulfilled: !waffle.fulfilled }));
+        actions.append(fulfill);
+      }
     }
     if (canEdit) {
       const remove = makeElement("button", "delete-button", "×");
