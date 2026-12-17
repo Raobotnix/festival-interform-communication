@@ -151,7 +151,7 @@ function renderPlayers() {
 }
 
 function scoreControls(player, property, label) {
-  const controls = makeElement("span", "score-controls");
+  const controls = makeElement("span", property === "shotsOnGoal" ? "score-controls shot-controls" : "score-controls");
   const value = makeElement("span", "score-value", String(player[property]));
   if (role !== "editor") {
     controls.append(value);
