@@ -1,7 +1,7 @@
 # Festival Stall Dashboard
 
-A shared dashboard for tracking waffles owed between forms and keeping a live
-leaderboard for keepy-uppies and shots on goal.
+A shared Festival dashboard for tracking waffles owed between forms and
+keeping a live leaderboard for keepy-uppies and shots on goal.
 
 ## Set up and deploy on Cloudflare Pages
 
@@ -41,7 +41,8 @@ the Cloudflare and GitHub web interfaces; Wrangler CLI is not required.
 5. In the Pages project's **Settings → Variables and Secrets**, add these as
    **Secrets** for the environment you are deploying (Production, and Preview
    too if you will test preview deployments):
-   - `DASHBOARD_PASSWORD`: the password shared with both forms.
+   - `DASHBOARD_PASSWORD`: staff password to add or change waffles and scores.
+   - `VIEW_PASSWORD`: viewer password to see private waffle handoffs.
    - `TOKEN_SECRET`: a long, random signing key. Generate one using a password
      manager or a secure random generator.
 6. Deploy. Connect the project to GitHub so pushes deploy automatically.
@@ -49,19 +50,31 @@ the Cloudflare and GitHub web interfaces; Wrangler CLI is not required.
    branch creates a preview deployment.
 
 The required Cloudflare binding is **`DB`** (D1), declared in `wrangler.toml`.
-`DASHBOARD_PASSWORD` and `TOKEN_SECRET` are secrets, not bindings. Keep
-`TOKEN_SECRET` unchanged so active login tokens remain valid until they expire.
-Dashboard changes are shared through D1, conflicting edits are retried, and
-other open dashboards refresh every five seconds.
+`DASHBOARD_PASSWORD`, `VIEW_PASSWORD`, and `TOKEN_SECRET` are secrets, not
+bindings. Keep `TOKEN_SECRET` unchanged so active login tokens remain valid
+until they expire.
+
+## Access levels
+
+- Anyone can view the live scoreboard; no login is needed.
+- Enter `VIEW_PASSWORD` in the waffle panel to see who is owed a waffle.
+- The low-key star button in the header opens staff login. `DASHBOARD_PASSWORD`
+  enables adding/removing players, changing scores, and managing waffle
+  handoffs. Staff can also see handoffs.
+
+The API only returns scoreboard data from its public endpoint. Waffle handoffs
+require a signed viewer or staff token; only staff tokens can modify data.
+Changes are shared through D1, conflicting edits are retried, and open
+dashboards refresh every five seconds.
 
 ## Use
 
-Log in with the configured dashboard password. Add a person, the form sending
-the waffle, and an optional note to the waffle panel. Mark the waffle delivered
-when it has been handed over. Add players to the scoreboard, then use the
-`+`/`−` controls to update each event's score. Drag the divider to choose the
-panel ratio; the waffle panel can also be minimized. The panel ratio is saved
-in the current browser.
+Add a person, the form sending the waffle, and an optional note to the waffle
+panel after staff sign-in. Mark the waffle delivered when it has been handed
+over. Add players to the scoreboard, then use the `+`/`−` controls to update
+each event's score. Drag the divider to choose the panel ratio; the waffle
+panel can also be minimized. The panel ratio is saved in the current browser.
 
 The app is intentionally a small event dashboard, not an account system:
-everyone with the shared password can edit or remove entries.
+anyone with a viewer password can view handoffs, and anyone with the staff
+password can edit or remove entries.

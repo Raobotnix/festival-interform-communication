@@ -35,9 +35,12 @@ async function sign(payload, secret) {
   return encodeBase64Url(new Uint8Array(signature));
 }
 
-async function createToken(secret) {
+async function createToken(secret, role) {
   const payload = encodeBase64Url(
-    encoder.encode(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + tokenLifetimeSeconds })),
+    encoder.encode(JSON.stringify({
+      role,
+      exp: Math.floor(Date.now() / 1000) + tokenLifetimeSeconds,
+    })),
   );
   return `${payload}.${await sign(payload, secret)}`;
 }
@@ -64,9 +67,16 @@ async function isAuthorized(request, secret) {
     );
     if (!valid) return false;
     const claims = JSON.parse(new TextDecoder().decode(decodeBase64Url(payload)));
-    return Number.isInteger(claims.exp) && claims.exp > Math.floor(Date.now() / 1000);
+    if (
+      !Number.isInteger(claims.exp) ||
+      claims.exp <= Math.floor(Date.now() / 1000) ||
+      !["viewer", "editor"].includes(claims.role)
+    ) {
+      return null;
+    }
+    return claims;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -109,7 +119,7 @@ export async function onRequest(context) {
   const url = new URL(request.url);
 
   if (url.pathname === "/api/login" && request.method === "POST") {
-    if (!env.DASHBOARD_PASSWORD || !env.TOKEN_SECRET) {
+    if (!env.TOKEN_SECRET || (!env.DASHBOARD_PASSWORD && !env.VIEW_PASSWORD)) {
       return jsonResponse({ error: "Dashboard authentication is not configured." }, 500);
     }
 
@@ -119,14 +129,28 @@ export async function onRequest(context) {
     } catch {
       return jsonResponse({ error: "Invalid request body." }, 400);
     }
-    if (typeof body?.password !== "string" || body.password !== env.DASHBOARD_PASSWORD) {
+    if (typeof body?.password !== "string") {
       return jsonResponse({ error: "Incorrect password." }, 401);
     }
-    return jsonResponse({ token: await createToken(env.TOKEN_SECRET) });
+    const role = body.password === env.DASHBOARD_PASSWORD
+      ? "editor"
+      : body.password === env.VIEW_PASSWORD
+        ? "viewer"
+        : null;
+    if (!role) return jsonResponse({ error: "Incorrect password." }, 401);
+    return jsonResponse({ token: await createToken(env.TOKEN_SECRET, role), role });
+  }
+
+  if (url.pathname === "/api/scores" && request.method === "GET") {
+    if (!env.DB) return jsonResponse({ error: "The D1 database binding DB is not configured." }, 500);
+    const row = await env.DB.prepare("SELECT data, revision FROM dashboard_state WHERE id = 1").first();
+    if (!row) return jsonResponse({ error: "Dashboard data is not initialized. Apply the D1 migration." }, 500);
+    return jsonResponse({ players: JSON.parse(row.data).players });
   }
 
   if (url.pathname === "/api/state" && (request.method === "GET" || request.method === "PUT")) {
-    if (!env.TOKEN_SECRET || !(await isAuthorized(request, env.TOKEN_SECRET))) {
+    const claims = env.TOKEN_SECRET ? await isAuthorized(request, env.TOKEN_SECRET) : null;
+    if (!claims) {
       return jsonResponse({ error: "Please log in to continue." }, 401);
     }
     if (!env.DB) return jsonResponse({ error: "The D1 database binding DB is not configured." }, 500);
@@ -134,7 +158,10 @@ export async function onRequest(context) {
     if (request.method === "GET") {
       const row = await env.DB.prepare("SELECT data, revision FROM dashboard_state WHERE id = 1").first();
       if (!row) return jsonResponse({ error: "Dashboard data is not initialized. Apply the D1 migration." }, 500);
-      return jsonResponse({ state: JSON.parse(row.data), revision: row.revision });
+      return jsonResponse({ state: JSON.parse(row.data), revision: row.revision, role: claims.role });
+    }
+    if (claims.role !== "editor") {
+      return jsonResponse({ error: "Editor access is required to change the dashboard." }, 403);
     }
 
     let state;

@@ -1,11 +1,15 @@
-const TOKEN_KEY = "charity-week-dashboard-token";
+const TOKEN_KEY = "festival-dashboard-token";
 const REFRESH_INTERVAL = 5000;
 
 const loginScreen = document.querySelector("#login-screen");
 const dashboard = document.querySelector("#dashboard");
 const loginForm = document.querySelector("#login-form");
 const loginError = document.querySelector("#login-error");
+const viewerForm = document.querySelector("#viewer-form");
+const viewerError = document.querySelector("#viewer-error");
 const dashboardMessage = document.querySelector("#dashboard-message");
+const waffleGate = document.querySelector("#waffle-gate");
+const wafflePrivate = document.querySelector("#waffle-private");
 const waffleForm = document.querySelector("#waffle-form");
 const waffleList = document.querySelector("#waffle-list");
 const waffleEmpty = document.querySelector("#waffle-empty");
@@ -14,6 +18,8 @@ const waffleTotalLabel = document.querySelector("#waffle-total-label");
 const playerForm = document.querySelector("#player-form");
 const playerList = document.querySelector("#player-list");
 const playerEmpty = document.querySelector("#player-empty");
+const accessStatus = document.querySelector("#access-status");
+const logoutButton = document.querySelector("#logout-button");
 const workspace = document.querySelector("#workspace");
 const wafflePanel = document.querySelector("#waffle-panel");
 const minimizeButton = document.querySelector("#minimize-button");
@@ -21,35 +27,17 @@ const splitter = document.querySelector("#splitter");
 
 let state = { waffles: [], players: [] };
 let revision = 0;
+let role = null;
 let refreshTimer;
 let messageTimer;
 let isSaving = false;
 let pendingWrites = 0;
 let writeQueue = Promise.resolve();
 
-function showLogin() {
-  clearInterval(refreshTimer);
-  dashboard.hidden = true;
-  loginScreen.hidden = false;
-  document.querySelector("#password").focus();
-}
-
-function showDashboard() {
-  loginScreen.hidden = true;
-  dashboard.hidden = false;
-  const savedRatio = Number(localStorage.getItem("charity-week-panel-ratio"));
-  if (Number.isFinite(savedRatio) && savedRatio > 0) setPanelRatio(savedRatio);
-  render();
-  refresh();
-  clearInterval(refreshTimer);
-  refreshTimer = setInterval(refresh, REFRESH_INTERVAL);
-}
-
-function setMessage(message, isError = true) {
+function setMessage(message) {
   dashboardMessage.textContent = message;
-  dashboardMessage.classList.toggle("is-error", isError);
   clearTimeout(messageTimer);
-  if (message) messageTimer = setTimeout(() => { dashboardMessage.textContent = ""; }, 4500);
+  if (message) messageTimer = setTimeout(() => { dashboardMessage.textContent = ""; }, 5000);
 }
 
 async function api(path, options = {}) {
@@ -60,10 +48,11 @@ async function api(path, options = {}) {
 
   const response = await fetch(path, { ...options, headers });
   const result = await response.json().catch(() => ({}));
-  if (response.status === 401 && path !== "/api/login") {
+  if (response.status === 401 && path === "/api/state") {
     localStorage.removeItem(TOKEN_KEY);
-    showLogin();
-    throw new Error("Your session expired. Please sign in again.");
+    role = null;
+    state.waffles = [];
+    render();
   }
   if (!response.ok) {
     const error = new Error(result.error || "Something went wrong. Please try again.");
@@ -71,19 +60,6 @@ async function api(path, options = {}) {
     throw error;
   }
   return result;
-}
-
-async function refresh() {
-  if (isSaving || document.hidden) return;
-  try {
-    const result = await api("/api/state");
-    state = result.state;
-    revision = result.revision;
-    render();
-  } catch (error) {
-    if (dashboard.hidden) return;
-    setMessage(error.message);
-  }
 }
 
 function makeElement(tag, className, text) {
@@ -94,12 +70,25 @@ function makeElement(tag, className, text) {
 }
 
 function renderWaffles() {
-  const outstanding = state.waffles.filter((waffle) => !waffle.fulfilled).length;
-  waffleCount.textContent = String(outstanding);
+  const privateAccess = role === "viewer" || role === "editor";
+  const canEdit = role === "editor";
+  waffleGate.hidden = privateAccess;
+  wafflePrivate.hidden = !privateAccess;
+  waffleForm.hidden = !canEdit;
+  waffleCount.textContent = privateAccess
+    ? String(state.waffles.filter((waffle) => !waffle.fulfilled).length)
+    : "⌑";
   waffleTotalLabel.textContent = `${state.waffles.length} TOTAL`;
   waffleList.replaceChildren();
 
-  const sorted = [...state.waffles].sort((a, b) => Number(a.fulfilled) - Number(b.fulfilled) || b.createdAt.localeCompare(a.createdAt));
+  if (!privateAccess) {
+    waffleEmpty.hidden = true;
+    return;
+  }
+
+  const sorted = [...state.waffles].sort((a, b) =>
+    Number(a.fulfilled) - Number(b.fulfilled) || b.createdAt.localeCompare(a.createdAt),
+  );
   for (const waffle of sorted) {
     const item = makeElement("li", `waffle-item${waffle.fulfilled ? " is-fulfilled" : ""}`);
     const details = makeElement("div");
@@ -110,16 +99,20 @@ function renderWaffles() {
     if (waffle.note) details.append(makeElement("span", "waffle-note", waffle.note));
 
     const actions = makeElement("div", "waffle-actions");
-    const fulfill = makeElement("button", "fulfill-button", waffle.fulfilled ? "↶" : "✓");
-    fulfill.type = "button";
-    fulfill.setAttribute("aria-label", waffle.fulfilled ? `Reopen waffle for ${waffle.recipient}` : `Mark waffle for ${waffle.recipient} delivered`);
-    fulfill.title = waffle.fulfilled ? "Reopen" : "Mark delivered";
-    fulfill.addEventListener("click", () => updateWaffle(waffle.id, { fulfilled: !waffle.fulfilled }));
-    const remove = makeElement("button", "delete-button", "×");
-    remove.type = "button";
-    remove.setAttribute("aria-label", `Remove waffle for ${waffle.recipient}`);
-    remove.addEventListener("click", () => removeWaffle(waffle.id));
-    actions.append(fulfill, remove);
+    if (canEdit) {
+      const fulfill = makeElement("button", "fulfill-button", waffle.fulfilled ? "↶" : "✓");
+      fulfill.type = "button";
+      fulfill.setAttribute("aria-label", waffle.fulfilled
+        ? `Reopen waffle for ${waffle.recipient}`
+        : `Mark waffle for ${waffle.recipient} delivered`);
+      fulfill.title = waffle.fulfilled ? "Reopen" : "Mark delivered";
+      fulfill.addEventListener("click", () => updateWaffle(waffle.id, { fulfilled: !waffle.fulfilled }));
+      const remove = makeElement("button", "delete-button", "×");
+      remove.type = "button";
+      remove.setAttribute("aria-label", `Remove waffle for ${waffle.recipient}`);
+      remove.addEventListener("click", () => removeWaffle(waffle.id));
+      actions.append(fulfill, remove);
+    }
     item.append(details, actions);
     waffleList.append(item);
   }
@@ -127,6 +120,8 @@ function renderWaffles() {
 }
 
 function renderPlayers() {
+  const canEdit = role === "editor";
+  playerForm.hidden = !canEdit;
   playerList.replaceChildren();
   const sorted = [...state.players].sort((a, b) =>
     (b.keepyUppies + b.shotsOnGoal) - (a.keepyUppies + a.shotsOnGoal) || a.name.localeCompare(b.name),
@@ -138,12 +133,14 @@ function renderPlayers() {
     row.append(scoreControls(player, "keepyUppies", "keepy-uppies"));
     row.append(scoreControls(player, "shotsOnGoal", "shots on goal"));
     row.append(makeElement("span", "player-points", String(player.keepyUppies + player.shotsOnGoal)));
-    const remove = makeElement("button", "remove-player", "×");
-    remove.type = "button";
-    remove.setAttribute("aria-label", `Remove ${player.name} from scoreboard`);
-    remove.title = "Remove player";
-    remove.addEventListener("click", () => removePlayer(player.id));
-    row.append(remove);
+    if (canEdit) {
+      const remove = makeElement("button", "remove-player", "×");
+      remove.type = "button";
+      remove.setAttribute("aria-label", `Remove ${player.name} from scoreboard`);
+      remove.title = "Remove player";
+      remove.addEventListener("click", () => removePlayer(player.id));
+      row.append(remove);
+    }
     playerList.append(row);
   }
   playerEmpty.hidden = state.players.length > 0;
@@ -151,12 +148,17 @@ function renderPlayers() {
 
 function scoreControls(player, property, label) {
   const controls = makeElement("span", "score-controls");
+  const value = makeElement("span", "score-value", String(player[property]));
+  if (role !== "editor") {
+    controls.append(value);
+    return controls;
+  }
+
   const decrease = makeElement("button", "stepper", "−");
   decrease.type = "button";
   decrease.disabled = player[property] <= 0;
   decrease.setAttribute("aria-label", `Remove one ${label} for ${player.name}`);
   decrease.addEventListener("click", () => changeScore(player.id, property, -1));
-  const value = makeElement("span", "score-value", String(player[property]));
   const increase = makeElement("button", "stepper", "+");
   increase.type = "button";
   increase.setAttribute("aria-label", `Add one ${label} for ${player.name}`);
@@ -166,15 +168,50 @@ function scoreControls(player, property, label) {
 }
 
 function render() {
+  const isPrivate = role === "viewer" || role === "editor";
+  accessStatus.textContent = role === "editor" ? "CREW ACCESS" : role === "viewer" ? "PRIVATE VIEW" : "PUBLIC VIEW";
+  logoutButton.hidden = !isPrivate;
   renderWaffles();
   renderPlayers();
 }
 
+async function refresh() {
+  if (isSaving || document.hidden) return;
+  try {
+    const scores = await api("/api/scores");
+    state.players = scores.players;
+    if (localStorage.getItem(TOKEN_KEY)) {
+      const privateState = await api("/api/state");
+      state = privateState.state;
+      revision = privateState.revision;
+      role = privateState.role;
+    }
+    render();
+  } catch (error) {
+    setMessage(error.message);
+    render();
+  }
+}
+
+async function loadPrivateState() {
+  const result = await api("/api/state");
+  state = result.state;
+  revision = result.revision;
+  role = result.role;
+  render();
+}
+
 async function commitChange(change) {
+  if (role !== "editor") {
+    setMessage("Sign in with the staff password to make changes.");
+    return;
+  }
+
   pendingWrites += 1;
   isSaving = true;
+  let previous;
   const operation = writeQueue.then(async () => {
-    let previous = structuredClone(state);
+    previous = structuredClone(state);
     for (let attempt = 0; attempt < 3; attempt += 1) {
       change();
       render();
@@ -188,17 +225,8 @@ async function commitChange(change) {
       } catch (error) {
         state = previous;
         render();
-        if (error.status !== 409 || attempt === 2) {
-          setMessage(error.message);
-          throw error;
-        }
-        let latest;
-        try {
-          latest = await api("/api/state");
-        } catch (refreshError) {
-          setMessage(refreshError.message);
-          throw refreshError;
-        }
+        if (error.status !== 409 || attempt === 2) throw error;
+        const latest = await api("/api/state");
         state = latest.state;
         revision = latest.revision;
         previous = structuredClone(state);
@@ -208,6 +236,12 @@ async function commitChange(change) {
   writeQueue = operation.catch(() => {});
   try {
     await operation;
+  } catch (error) {
+    if (previous) {
+      state = role ? previous : { waffles: [], players: previous.players };
+    }
+    render();
+    setMessage(error.message);
   } finally {
     pendingWrites -= 1;
     isSaving = pendingWrites > 0;
@@ -240,21 +274,59 @@ function removePlayer(id) {
   });
 }
 
+function openStaffLogin() {
+  loginError.textContent = "";
+  loginScreen.hidden = false;
+  document.querySelector("#password").focus();
+}
+
+function finishLogin(result) {
+  localStorage.setItem(TOKEN_KEY, result.token);
+  role = result.role;
+  loginForm.reset();
+  loginScreen.hidden = true;
+  loadPrivateState().catch((error) => setMessage(error.message));
+}
+
 loginForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   loginError.textContent = "";
-  const submit = loginForm.querySelector("button");
+  const submit = loginForm.querySelector("button[type=submit]");
   submit.disabled = true;
   try {
     const result = await api("/api/login", {
       method: "POST",
       body: JSON.stringify({ password: new FormData(loginForm).get("password") }),
     });
-    localStorage.setItem(TOKEN_KEY, result.token);
-    loginForm.reset();
-    showDashboard();
+    if (result.role !== "editor") {
+      loginError.textContent = "That is the viewer password. Use the staff password to manage the board.";
+      return;
+    }
+    finishLogin(result);
   } catch (error) {
     loginError.textContent = error.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+viewerForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  viewerError.textContent = "";
+  const submit = viewerForm.querySelector("button[type=submit]");
+  submit.disabled = true;
+  try {
+    const result = await api("/api/login", {
+      method: "POST",
+      body: JSON.stringify({ password: new FormData(viewerForm).get("password") }),
+    });
+    localStorage.setItem(TOKEN_KEY, result.token);
+    role = result.role;
+    viewerForm.reset();
+    await loadPrivateState();
+    if (role === "editor") setMessage("Crew access enabled.");
+  } catch (error) {
+    viewerError.textContent = error.message;
   } finally {
     submit.disabled = false;
   }
@@ -271,26 +343,36 @@ waffleForm.addEventListener("submit", async (event) => {
     fulfilled: false,
     createdAt: new Date().toISOString(),
   };
-  try {
-    await commitChange(() => state.waffles.push(waffle));
-    waffleForm.reset();
-  } catch {}
+  await commitChange(() => state.waffles.push(waffle));
+  if (role === "editor" && state.waffles.some((item) => item.id === waffle.id)) waffleForm.reset();
 });
 
 playerForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const name = new FormData(playerForm).get("name").trim();
   const player = { id: crypto.randomUUID(), name, keepyUppies: 0, shotsOnGoal: 0 };
-  try {
-    await commitChange(() => state.players.push(player));
+  await commitChange(() => state.players.push(player));
+  if (role === "editor" && state.players.some((item) => item.id === player.id)) {
     playerForm.reset();
     document.querySelector("#player-name").focus();
-  } catch {}
+  }
 });
 
-document.querySelector("#logout-button").addEventListener("click", () => {
+logoutButton.addEventListener("click", () => {
   localStorage.removeItem(TOKEN_KEY);
-  showLogin();
+  role = null;
+  state.waffles = [];
+  render();
+  void refresh();
+});
+
+document.querySelector("#staff-login-button").addEventListener("click", openStaffLogin);
+document.querySelector("#close-login").addEventListener("click", () => { loginScreen.hidden = true; });
+loginScreen.addEventListener("click", (event) => {
+  if (event.target === loginScreen) loginScreen.hidden = true;
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !loginScreen.hidden) loginScreen.hidden = true;
 });
 
 minimizeButton.addEventListener("click", () => {
@@ -309,7 +391,7 @@ function setPanelRatio(ratio) {
   splitter.setAttribute("aria-valuemin", String(Math.round(minPercent)));
   splitter.setAttribute("aria-valuemax", String(Math.round(100 - minPercent)));
   splitter.setAttribute("aria-valuenow", String(Math.round(bounded)));
-  localStorage.setItem("charity-week-panel-ratio", String(bounded));
+  localStorage.setItem("festival-panel-ratio", String(bounded));
 }
 
 splitter.addEventListener("pointerdown", (event) => {
@@ -332,5 +414,9 @@ splitter.addEventListener("keydown", (event) => {
   setPanelRatio(current + (event.key === "ArrowRight" ? 2 : -2));
 });
 
-if (localStorage.getItem(TOKEN_KEY)) showDashboard();
-else showLogin();
+dashboard.hidden = false;
+const savedRatio = Number(localStorage.getItem("festival-panel-ratio"));
+if (Number.isFinite(savedRatio) && savedRatio > 0) setPanelRatio(savedRatio);
+render();
+void refresh();
+refreshTimer = setInterval(refresh, REFRESH_INTERVAL);
