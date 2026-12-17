@@ -86,8 +86,9 @@ input::placeholder { color: #70768d; }
 .waffle-detail strong { color: var(--cyan); font-weight: 600; }
 .waffle-note { display: block; margin-top: 3px; color: #9399b2; }
 .waffle-actions { display: flex; align-items: center; gap: 7px; }
-.fulfill-checkbox { width: 18px; height: 18px; margin: 0; padding: 0; border: 0; border-radius: 4px; background: transparent; accent-color: var(--lime); cursor: pointer; }
-.fulfill-checkbox:disabled { cursor: default; opacity: .8; }
+.fulfill-button { min-height: 28px; padding: 0 11px; border: 1px solid #c9ff5780; border-radius: 8px; background: #c9ff5718; color: var(--lime); font: 500 10px var(--mono); white-space: nowrap; }
+.fulfill-button:hover { border-color: var(--lime); background: #c9ff5730; box-shadow: 0 0 12px #c9ff5730; }
+.waffle-served-status { color: var(--lime); font: 500 9px var(--mono); white-space: nowrap; }
 .delete-button { border: 0; background: transparent; color: #888da4; font-size: 16px; padding: 3px; line-height: 1; }
 .delete-button:hover { color: var(--pink); }
 .empty-state { color: #858ba5; font-size: 11px; text-align: center; padding: 17px 8px; margin: 0; }
