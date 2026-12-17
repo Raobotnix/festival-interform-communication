@@ -5,5 +5,5 @@ pages_build_output_dir = "./public"
 [[d1_databases]]
 binding = "DB"
 database_name = "charity-week-dashboard"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "cc3847ce-78d9-47e8-829e-0a2794853961"
 migrations_dir = "migrations"
