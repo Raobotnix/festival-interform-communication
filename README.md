@@ -1,4 +1,4 @@
-# Charity Week Stall Dashboard
+# Festival Stall Dashboard
 
 A shared dashboard for tracking waffles owed between forms and keeping a live
 leaderboard for keepy-uppies and shots on goal.
