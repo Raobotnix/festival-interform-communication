@@ -129,15 +129,26 @@ export async function onRequest(context) {
     } catch {
       return jsonResponse({ error: "Invalid request body." }, 400);
     }
-    if (typeof body?.password !== "string") {
-      return jsonResponse({ error: "Incorrect password." }, 401);
+    if (typeof body?.password !== "string" || !["viewer", "editor"].includes(body.access)) {
+      return jsonResponse({ error: "Choose a valid login type and enter its password." }, 400);
     }
-    const role = body.password === env.DASHBOARD_PASSWORD
-      ? "editor"
-      : body.password === env.VIEW_PASSWORD
-        ? "viewer"
-        : null;
-    if (!role) return jsonResponse({ error: "Incorrect password." }, 401);
+
+    let role = null;
+    if (body.password === env.DASHBOARD_PASSWORD) {
+      role = "editor";
+    } else if (body.access === "viewer" && !env.VIEW_PASSWORD) {
+      return jsonResponse({ error: "Waffle viewing is not configured yet. Add the VIEW_PASSWORD secret in Cloudflare Pages." }, 503);
+    } else if (body.access === "viewer" && body.password === env.VIEW_PASSWORD) {
+      role = "viewer";
+    }
+    if (!role) {
+      return jsonResponse({
+        error: body.access === "viewer"
+          ? "That viewer password was not accepted. Check VIEW_PASSWORD in Cloudflare Pages."
+          : "That staff password was not accepted. Check DASHBOARD_PASSWORD in Cloudflare Pages.",
+      }, 401);
+    }
+
     return jsonResponse({ token: await createToken(env.TOKEN_SECRET, role), role });
   }
 

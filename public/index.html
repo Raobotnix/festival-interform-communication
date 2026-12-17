@@ -27,19 +27,6 @@
     </div>
 
     <div id="dashboard" class="app-shell" hidden>
-      <header class="topbar">
-        <a class="brand" href="./" aria-label="Festival dashboard home">
-          <span class="brand-mark" aria-hidden="true">F!</span>
-          <span class="brand-name">FESTIVAL <span>/</span> STALL HQ</span>
-        </a>
-        <div class="topbar-right">
-          <span class="live-indicator"><span></span> LIVE BOARD</span>
-          <span id="access-status" class="access-status">PUBLIC VIEW</span>
-          <button id="logout-button" class="text-button" type="button" hidden>Sign out</button>
-          <button id="staff-login-button" class="staff-login-button" type="button" title="Staff login" aria-label="Staff login">✳</button>
-        </div>
-      </header>
-
       <section class="page-heading">
         <div>
           <p class="eyebrow">GOOD TIMES · FRIENDLY COMPETITION</p>
@@ -108,7 +95,13 @@
               <span class="section-index">02 / THE FRIENDLY RIVALRY</span>
               <h2 id="score-title">Festival scoreboard <span class="trophy" aria-hidden="true">✳</span></h2>
             </div>
-            <span class="scoreboard-tag">LIVE · 2026</span>
+            <div class="scoreboard-actions">
+              <span class="scoreboard-tag">LIVE · 2026</span>
+              <span id="refresh-status" class="refresh-status" aria-live="polite">Updated just now</span>
+              <button id="refresh-button" class="refresh-button" type="button" aria-label="Refresh scoreboard now">
+                <span aria-hidden="true">↻</span> Refresh
+              </button>
+            </div>
           </div>
           <div class="score-content">
             <p class="panel-intro">Every touch, every shot. Keep the good times rolling.</p>
@@ -132,7 +125,16 @@
           </div>
         </section>
       </main>
-      <footer class="footer"><span>MADE FOR THE FESTIVAL</span><span>GOOD VIBES, LIVE SCORES <i></i></span></footer>
+      <footer class="footer">
+        <span>MADE FOR THE FESTIVAL</span>
+        <span id="access-status" class="access-status">PUBLIC VIEW</span>
+        <span class="footer-status"><i></i> LIVE SCORES</span>
+        <button id="logout-button" class="text-button" type="button" hidden>Sign out</button>
+      </footer>
+      <button id="staff-login-button" class="staff-login-button" type="button" title="Staff login" aria-label="Staff login">✳</button>
+      <button id="restore-waffle-button" class="restore-waffle-button" type="button" hidden>
+        <span aria-hidden="true">⌑</span> Show waffle handoffs
+      </button>
     </div>
   </body>
 </html>

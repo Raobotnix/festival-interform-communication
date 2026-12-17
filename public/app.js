@@ -1,5 +1,5 @@
 const TOKEN_KEY = "festival-dashboard-token";
-const REFRESH_INTERVAL = 5000;
+const REFRESH_INTERVAL = 60 * 1000;
 
 const loginScreen = document.querySelector("#login-screen");
 const dashboard = document.querySelector("#dashboard");
@@ -18,11 +18,14 @@ const waffleTotalLabel = document.querySelector("#waffle-total-label");
 const playerForm = document.querySelector("#player-form");
 const playerList = document.querySelector("#player-list");
 const playerEmpty = document.querySelector("#player-empty");
+const refreshButton = document.querySelector("#refresh-button");
+const refreshStatus = document.querySelector("#refresh-status");
 const accessStatus = document.querySelector("#access-status");
 const logoutButton = document.querySelector("#logout-button");
 const workspace = document.querySelector("#workspace");
 const wafflePanel = document.querySelector("#waffle-panel");
 const minimizeButton = document.querySelector("#minimize-button");
+const restoreWaffleButton = document.querySelector("#restore-waffle-button");
 const splitter = document.querySelector("#splitter");
 
 let state = { waffles: [], players: [] };
@@ -31,6 +34,7 @@ let role = null;
 let refreshTimer;
 let messageTimer;
 let isSaving = false;
+let isRefreshing = false;
 let pendingWrites = 0;
 let writeQueue = Promise.resolve();
 
@@ -171,12 +175,16 @@ function render() {
   const isPrivate = role === "viewer" || role === "editor";
   accessStatus.textContent = role === "editor" ? "CREW ACCESS" : role === "viewer" ? "PRIVATE VIEW" : "PUBLIC VIEW";
   logoutButton.hidden = !isPrivate;
+  refreshButton.disabled = isSaving || isRefreshing;
   renderWaffles();
   renderPlayers();
 }
 
-async function refresh() {
-  if (isSaving || document.hidden) return;
+async function refresh(force = false) {
+  if (isSaving || isRefreshing || (document.hidden && !force)) return;
+  isRefreshing = true;
+  refreshButton.disabled = true;
+  refreshButton.classList.add("is-refreshing");
   try {
     const scores = await api("/api/scores");
     state.players = scores.players;
@@ -187,9 +195,14 @@ async function refresh() {
       role = privateState.role;
     }
     render();
+    refreshStatus.textContent = `Updated ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
   } catch (error) {
     setMessage(error.message);
     render();
+  } finally {
+    isRefreshing = false;
+    refreshButton.disabled = isSaving;
+    refreshButton.classList.remove("is-refreshing");
   }
 }
 
@@ -245,6 +258,7 @@ async function commitChange(change) {
   } finally {
     pendingWrites -= 1;
     isSaving = pendingWrites > 0;
+    refreshButton.disabled = isSaving || isRefreshing;
   }
 }
 
@@ -296,7 +310,10 @@ loginForm.addEventListener("submit", async (event) => {
   try {
     const result = await api("/api/login", {
       method: "POST",
-      body: JSON.stringify({ password: new FormData(loginForm).get("password") }),
+      body: JSON.stringify({
+        access: "editor",
+        password: new FormData(loginForm).get("password"),
+      }),
     });
     if (result.role !== "editor") {
       loginError.textContent = "That is the viewer password. Use the staff password to manage the board.";
@@ -318,7 +335,10 @@ viewerForm.addEventListener("submit", async (event) => {
   try {
     const result = await api("/api/login", {
       method: "POST",
-      body: JSON.stringify({ password: new FormData(viewerForm).get("password") }),
+      body: JSON.stringify({
+        access: "viewer",
+        password: new FormData(viewerForm).get("password"),
+      }),
     });
     localStorage.setItem(TOKEN_KEY, result.token);
     role = result.role;
@@ -367,6 +387,7 @@ logoutButton.addEventListener("click", () => {
 });
 
 document.querySelector("#staff-login-button").addEventListener("click", openStaffLogin);
+refreshButton.addEventListener("click", () => refresh(true));
 document.querySelector("#close-login").addEventListener("click", () => { loginScreen.hidden = true; });
 loginScreen.addEventListener("click", (event) => {
   if (event.target === loginScreen) loginScreen.hidden = true;
@@ -375,13 +396,18 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !loginScreen.hidden) loginScreen.hidden = true;
 });
 
+function setWafflePanelMinimized(minimized) {
+  workspace.classList.toggle("waffle-collapsed", minimized);
+  minimizeButton.setAttribute("aria-expanded", String(!minimized));
+  minimizeButton.setAttribute("aria-label", minimized ? "Show waffle panel" : "Minimize waffle panel");
+  restoreWaffleButton.hidden = !minimized;
+  (minimized ? restoreWaffleButton : minimizeButton).focus();
+}
+
 minimizeButton.addEventListener("click", () => {
-  const collapsed = workspace.classList.toggle("waffle-collapsed");
-  wafflePanel.querySelector("#waffle-content").hidden = collapsed;
-  minimizeButton.setAttribute("aria-expanded", String(!collapsed));
-  minimizeButton.setAttribute("aria-label", collapsed ? "Restore waffle panel" : "Minimize waffle panel");
-  minimizeButton.querySelector("span").textContent = collapsed ? "+" : "−";
+  setWafflePanelMinimized(true);
 });
+restoreWaffleButton.addEventListener("click", () => setWafflePanelMinimized(false));
 
 function setPanelRatio(ratio) {
   const width = workspace.getBoundingClientRect().width;
