@@ -3,140 +3,81 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#090a14">
-    <meta name="description" content="Festival waffle handoffs and a live keepy-uppies and shots-on-goal scoreboard.">
-    <title>Festival — Stall Dashboard</title>
+    <meta name="theme-color" content="#10131c">
+    <meta name="description" content="Create a live scoreboard with custom score columns and optional private viewer lists.">
+    <title>Scoreboard Studio</title>
     <link rel="stylesheet" href="./styles.css">
     <script src="./app.js" defer></script>
   </head>
   <body>
-    <div id="login-screen" class="login-screen" hidden>
-      <form id="login-form" class="login-card" role="dialog" aria-modal="true" aria-labelledby="login-title">
-        <button id="close-login" class="modal-close" type="button" aria-label="Close staff login">×</button>
-        <div class="brand-mark" aria-hidden="true">F!</div>
-        <p class="eyebrow">FESTIVAL · CREW ACCESS</p>
-        <h2 id="login-title">Staff sign in</h2>
-        <p class="login-copy">Use the team password to manage the board.</p>
-        <label for="password">Staff password</label>
-        <div class="password-row">
-          <input id="password" name="password" type="password" autocomplete="current-password" required>
-          <button class="button button-pink" type="submit">Enter <span aria-hidden="true">→</span></button>
-        </div>
-        <p id="login-error" class="form-message" role="status" aria-live="polite"></p>
-      </form>
-    </div>
+    <main class="shell">
+      <header class="topbar">
+        <a class="brand" href="./" aria-label="Scoreboard Studio home"><span class="brand-mark">S.</span><span>Scoreboard Studio</span></a>
+        <span class="top-note">LIVE BOARDS · BUILT FOR EVERY GAME</span>
+      </header>
+      <div id="notice" class="notice" role="status" aria-live="polite"></div>
 
-    <div id="dashboard" class="app-shell" hidden>
-      <section class="page-heading">
-        <div>
-          <p class="eyebrow">GOOD TIMES · FRIENDLY COMPETITION</p>
-          <h1>Game on.<br><em>Make it count.</em></h1>
+      <section id="welcome" class="welcome">
+        <div class="hero-copy">
+          <p class="eyebrow">YOUR GAME, YOUR RULES</p>
+          <h1>Make a board.<br><em>Make it yours.</em></h1>
+          <p class="lede">A live scoreboard for any friendly rivalry. Name every column, share a link, and add an optional list only your viewers can see.</p>
+          <div class="feature-line"><span>01</span> Custom score columns <i></i><span>02</span> Private viewer lists <i></i><span>03</span> No account required</div>
         </div>
-        <p class="heading-note">Waffle promises on one side.<br>Big energy on the scoreboard.</p>
+        <form id="create-form" class="create-card">
+          <div class="card-heading"><div><p class="eyebrow">START A NEW BOARD</p><h2>Set up your scoreboard</h2></div><span class="sparkle">✳</span></div>
+          <label>Scoreboard title<input name="title" maxlength="100" placeholder="Friday night tournament" required></label>
+          <label>Score columns <small>Separate names with commas · up to 6</small><input name="columns" maxlength="190" value="Points, Bonus" required></label>
+          <label>List title<input name="listTitle" maxlength="60" value="Viewer list" required></label>
+          <div class="toggle-grid">
+            <label class="check-label"><input name="listsEnabled" type="checkbox" checked><span>Include a list</span></label>
+            <label class="check-label"><input name="scoresPublic" type="checkbox" checked><span>Scores are public</span></label>
+            <label class="check-label"><input name="listsPublic" type="checkbox"><span>List is public</span></label>
+          </div>
+          <p class="hint">Private scores or lists are shown only after a viewer enters your viewer password.</p>
+          <div class="form-pair"><label>Editor password<small>At least 10 characters</small><input name="editorPassword" type="password" minlength="10" autocomplete="new-password" required></label><label>Viewer password<small>At least 8 characters; required for private content</small><input name="viewerPassword" type="password" minlength="8" autocomplete="new-password"></label></div>
+          <button class="button primary" type="submit">Create scoreboard <span>→</span></button>
+          <p class="privacy-note">Passwords are stored as salted, one-way hashes. Keep your editor password safe.</p>
+        </form>
       </section>
 
-      <div id="dashboard-message" class="dashboard-message" role="status" aria-live="polite"></div>
-      <main id="workspace" class="workspace">
-        <section id="waffle-panel" class="panel waffle-panel" aria-labelledby="waffles-title">
-          <div class="panel-heading waffle-heading">
-            <div class="panel-title-group">
-              <span class="section-index">01 / HANDOFFS</span>
-              <h2 id="waffles-title">Waffles owed <span id="waffle-count" class="count-badge">—</span></h2>
-            </div>
-            <button id="minimize-button" class="icon-button minimize-button" type="button" aria-expanded="true" aria-controls="waffle-content" aria-label="Minimize waffle panel">
-              <span aria-hidden="true">−</span>
-            </button>
-          </div>
-          <div id="waffle-content" class="panel-content">
-            <div id="waffle-gate" class="waffle-gate">
-              <span class="gate-icon" aria-hidden="true">⌑</span>
-              <p class="gate-title">Handoffs are for your eyes only.</p>
-              <p class="gate-copy">Enter the viewer password to check who’s owed a waffle.</p>
-              <form id="viewer-form" class="viewer-form">
-                <label class="sr-only" for="viewer-password">Viewer password</label>
-                <input id="viewer-password" name="password" type="password" autocomplete="current-password" placeholder="Viewer password" required>
-                <button class="button button-cyan" type="submit">View handoffs <span aria-hidden="true">→</span></button>
-              </form>
-              <p id="viewer-error" class="form-message" role="status" aria-live="polite"></p>
-            </div>
-            <div id="waffle-private" hidden>
-              <p class="panel-intro">Make sure every promise makes it across the form line.</p>
-              <form id="waffle-form" class="entry-form" hidden>
-                <label>
-                  <span>Waffle for</span>
-                  <input name="recipient" maxlength="80" placeholder="Person's name" required>
-                </label>
-                <div class="form-row">
-                  <label>
-                    <span>From form</span>
-                    <input name="from" maxlength="80" placeholder="Your form" required>
-                  </label>
-                  <label>
-                    <span>Note <i>optional</i></span>
-                    <input name="note" maxlength="160" placeholder="Any details">
-                  </label>
-                </div>
-                <button class="button button-pink add-button" type="submit">Add waffle <span aria-hidden="true">+</span></button>
-              </form>
-              <div class="list-caption"><span>THE HANDOFF LIST</span><span id="waffle-total-label">0 TOTAL</span></div>
-              <ul id="waffle-list" class="waffle-list" aria-live="polite"></ul>
-              <p id="waffle-empty" class="empty-state">No waffles owed. A beautiful start.</p>
-            </div>
-          </div>
-        </section>
-
-        <div id="splitter" class="splitter" role="separator" aria-label="Resize dashboard panels" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="48" tabindex="0">
-          <span></span>
+      <section id="board-view" class="board-view" hidden>
+        <div class="board-head">
+          <div><p class="eyebrow">LIVE SCOREBOARD</p><h1 id="board-title">Scoreboard</h1><p id="share-link" class="share-link"></p></div>
+          <div class="head-actions"><span class="live-pill"><i></i> LIVE</span><button id="refresh-button" class="button quiet" type="button">↻ Refresh</button><button id="editor-button" class="button quiet" type="button">Editor sign in</button><button id="logout-button" class="button quiet" type="button" hidden>Sign out</button></div>
         </div>
-
-        <section id="score-panel" class="panel score-panel" aria-labelledby="score-title">
-          <div class="panel-heading">
-            <div class="panel-title-group">
-              <span class="section-index">02 / THE FRIENDLY RIVALRY</span>
-              <h2 id="score-title">9J scoreboard (sports hall) <span class="trophy" aria-hidden="true">✳</span></h2>
-            </div>
-            <div class="scoreboard-actions">
-              <span class="scoreboard-tag">LIVE · 2026</span>
-            </div>
-          </div>
-          <div class="score-content">
-            <p class="panel-intro">Every touch, every shot. Keep the good times rolling.</p>
-            <div class="score-toolbar">
-              <span id="refresh-status" class="refresh-status" aria-live="polite">Updated just now</span>
-              <button id="refresh-button" class="refresh-button" type="button" aria-label="Refresh scoreboard now">
-                <span aria-hidden="true">↻</span> Refresh
-              </button>
-            </div>
-            <form id="player-form" class="player-form" hidden>
-              <label class="sr-only" for="player-name">Player name</label>
-              <input id="player-name" name="name" maxlength="80" placeholder="Add a player to the board..." required>
-              <button class="button button-pink" type="submit">Add player <span aria-hidden="true">+</span></button>
-            </form>
-            <div class="score-table-wrap">
-              <div class="score-table-head">
-                <span>PLAYER</span>
-                <span title="Keepy-uppies">KEEPY-<br>UPPIES</span>
-                <span class="shot-goal-heading" title="Shots on goal"><span class="football-icon" aria-hidden="true">⚽</span><span>SHOTS ON<br>GOAL</span></span>
-                <span>POINTS</span>
-                <span aria-hidden="true"></span>
-              </div>
-              <ol id="player-list" class="player-list" aria-live="polite"></ol>
-              <p id="player-empty" class="empty-state score-empty">The board is warming up. First score coming soon.</p>
-            </div>
-            <div class="score-legend"><span><i class="legend-dot pink"></i> Keepy-uppies</span><span><i class="legend-dot cyan"></i> Shots on goal</span><span class="legend-note">Points = total actions</span></div>
-          </div>
+        <section id="score-section" class="surface score-surface">
+          <div class="section-heading"><div><p class="eyebrow">THE LEADERBOARD</p><h2 id="score-heading">Scores</h2></div><span id="score-count" class="count-pill">0 PLAYERS</span></div>
+          <div id="player-entry" class="player-entry" hidden><form id="player-form"><input name="name" maxlength="80" placeholder="Player or team name" required><button class="button primary" type="submit">Add player <span>+</span></button></form></div>
+          <div id="score-table" class="score-table"></div>
+          <p id="score-empty" class="empty" hidden>No players yet. Add the first competitor.</p>
+          <div id="private-score" class="private-message" hidden><span class="lock">⌑</span><div><strong>Scores are private</strong><p>Enter the viewer password to see this scoreboard.</p></div></div>
         </section>
-      </main>
-      <footer class="footer">
-        <span>MADE FOR THE FESTIVAL</span>
-        <span id="access-status" class="access-status">PUBLIC VIEW</span>
-        <span class="footer-status"><i></i> LIVE SCORES</span>
-        <button id="logout-button" class="text-button" type="button" hidden>Sign out</button>
-      </footer>
-      <button id="staff-login-button" class="staff-login-button" type="button" title="Staff login" aria-label="Staff login">✳</button>
-      <button id="restore-waffle-button" class="restore-waffle-button" type="button" hidden>
-        <span aria-hidden="true">⌑</span> Show waffle handoffs
-      </button>
-    </div>
+        <section id="list-section" class="surface list-surface" hidden>
+          <div class="section-heading"><div><p class="eyebrow">EXTRA DETAILS</p><h2 id="list-heading">Viewer list</h2></div><span class="private-badge">VIEWER ACCESS</span></div>
+          <form id="list-form" class="list-form" hidden><input name="text" maxlength="300" placeholder="Add an item to the list" required><button class="button primary" type="submit">Add item <span>+</span></button></form>
+          <ul id="list-items" class="list-items"></ul>
+          <p id="list-empty" class="empty" hidden>This list is empty for now.</p>
+        </section>
+        <section id="access-card" class="surface access-card" hidden>
+          <div><p class="eyebrow">RESTRICTED VIEW</p><h2>Some parts of this board are private.</h2><p>Use the viewer password from the board owner to see them.</p></div>
+          <form id="access-form"><label>Access type<select name="access"><option value="viewer">Viewer access</option><option value="editor">Editor access</option></select></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><button class="button primary" type="submit">Unlock board <span>→</span></button><p id="access-error" class="form-error" role="status"></p></form>
+        </section>
+        <section id="settings" class="surface settings" hidden>
+          <div class="section-heading"><div><p class="eyebrow">BOARD CONTROLS</p><h2>Customize your board</h2></div><span class="editor-badge">EDITOR</span></div>
+          <form id="settings-form">
+            <label>Scoreboard title<input name="title" maxlength="100" required></label>
+            <label>Score columns <small>Comma-separated · 1 to 6</small><input name="columns" maxlength="190" required></label>
+            <label>List title<input name="listTitle" maxlength="60" required></label>
+            <div class="toggle-grid"><label class="check-label"><input name="listsEnabled" type="checkbox"><span>Include a list</span></label><label class="check-label"><input name="scoresPublic" type="checkbox"><span>Scores are public</span></label><label class="check-label"><input name="listsPublic" type="checkbox"><span>List is public</span></label></div>
+            <div class="form-pair"><label>Change editor password<small>Leave blank to keep current · at least 10 characters</small><input name="editorPassword" type="password" minlength="10" autocomplete="new-password"></label><label>Set viewer password<small>Leave blank to keep current</small><input name="viewerPassword" type="password" minlength="8" autocomplete="new-password"></label></div>
+            <label class="check-label clear-viewer"><input name="clearViewerPassword" type="checkbox"><span>Remove viewer password</span></label>
+            <button class="button primary" type="submit">Save settings <span>→</span></button>
+          </form>
+        </section>
+        <p id="access-label" class="access-label">PUBLIC VIEW</p>
+      </section>
+      <footer><span>CREATE A BOARD · SHARE THE LINK · PLAY</span><span>POWERED BY CLOUDFLARE</span></footer>
+    </main>
   </body>
 </html>

@@ -1,63 +1,35 @@
-const TOKEN_KEY = "festival-dashboard-token";
-const REFRESH_INTERVAL = 60 * 1000;
-
-const loginScreen = document.querySelector("#login-screen");
-const dashboard = document.querySelector("#dashboard");
-const loginForm = document.querySelector("#login-form");
-const loginError = document.querySelector("#login-error");
-const viewerForm = document.querySelector("#viewer-form");
-const viewerError = document.querySelector("#viewer-error");
-const dashboardMessage = document.querySelector("#dashboard-message");
-const waffleGate = document.querySelector("#waffle-gate");
-const wafflePrivate = document.querySelector("#waffle-private");
-const waffleForm = document.querySelector("#waffle-form");
-const waffleList = document.querySelector("#waffle-list");
-const waffleEmpty = document.querySelector("#waffle-empty");
-const waffleCount = document.querySelector("#waffle-count");
-const waffleTotalLabel = document.querySelector("#waffle-total-label");
+const TOKEN_PREFIX = "scoreboard-studio-token:";
+const notice = document.querySelector("#notice");
+const welcome = document.querySelector("#welcome");
+const boardView = document.querySelector("#board-view");
+const createForm = document.querySelector("#create-form");
 const playerForm = document.querySelector("#player-form");
-const playerList = document.querySelector("#player-list");
-const playerEmpty = document.querySelector("#player-empty");
-const refreshButton = document.querySelector("#refresh-button");
-const refreshStatus = document.querySelector("#refresh-status");
-const accessStatus = document.querySelector("#access-status");
-const logoutButton = document.querySelector("#logout-button");
-const workspace = document.querySelector("#workspace");
-const wafflePanel = document.querySelector("#waffle-panel");
-const minimizeButton = document.querySelector("#minimize-button");
-const restoreWaffleButton = document.querySelector("#restore-waffle-button");
-const splitter = document.querySelector("#splitter");
-
-let state = { waffles: [], players: [] };
-let revision = 0;
+const listForm = document.querySelector("#list-form");
+const settingsForm = document.querySelector("#settings-form");
+const accessForm = document.querySelector("#access-form");
+const accessError = document.querySelector("#access-error");
+const messageTimer = { id: null };
+let boardId = new URLSearchParams(location.search).get("board");
+let board = null;
+let state = { players: [], lists: [] };
 let role = null;
-let refreshTimer;
-let messageTimer;
-let isSaving = false;
-let isRefreshing = false;
-let pendingWrites = 0;
-let writeQueue = Promise.resolve();
+let revision = 0;
+let busy = false;
 
-function setMessage(message) {
-  dashboardMessage.textContent = message;
-  clearTimeout(messageTimer);
-  if (message) messageTimer = setTimeout(() => { dashboardMessage.textContent = ""; }, 5000);
+function say(message) {
+  notice.textContent = message;
+  clearTimeout(messageTimer.id);
+  if (message) messageTimer.id = setTimeout(() => { notice.textContent = ""; }, 5000);
 }
+
+function token() { return boardId ? localStorage.getItem(TOKEN_PREFIX + boardId) : null; }
 
 async function api(path, options = {}) {
   const headers = new Headers(options.headers || {});
   headers.set("content-type", "application/json");
-  const token = localStorage.getItem(TOKEN_KEY);
-  if (token) headers.set("authorization", `Bearer ${token}`);
-
-  const response = await fetch(path, { ...options, headers });
+  if (token()) headers.set("authorization", `Bearer ${token()}`);
+  const response = await fetch(path, { ...options, headers, cache: "no-store" });
   const result = await response.json().catch(() => ({}));
-  if (response.status === 401 && path === "/api/state") {
-    localStorage.removeItem(TOKEN_KEY);
-    role = null;
-    state.waffles = [];
-    render();
-  }
   if (!response.ok) {
     const error = new Error(result.error || "Something went wrong. Please try again.");
     error.status = response.status;
@@ -66,394 +38,278 @@ async function api(path, options = {}) {
   return result;
 }
 
-function makeElement(tag, className, text) {
+function text(tag, className, value) {
   const element = document.createElement(tag);
   if (className) element.className = className;
-  if (text !== undefined) element.textContent = text;
+  if (value !== undefined) element.textContent = value;
   return element;
 }
 
-function renderWaffles() {
-  const privateAccess = role === "viewer" || role === "editor";
-  const canEdit = role === "editor";
-  const canMarkServed = privateAccess;
-  waffleGate.hidden = privateAccess;
-  wafflePrivate.hidden = !privateAccess;
-  waffleForm.hidden = !canEdit;
-  waffleCount.textContent = privateAccess
-    ? String(state.waffles.filter((waffle) => !waffle.fulfilled).length)
-    : "⌑";
-  waffleTotalLabel.textContent = `${state.waffles.length} TOTAL`;
-  waffleList.replaceChildren();
-
-  if (!privateAccess) {
-    waffleEmpty.hidden = true;
-    return;
-  }
-
-  const sorted = [...state.waffles].sort((a, b) =>
-    Number(a.fulfilled) - Number(b.fulfilled) || b.createdAt.localeCompare(a.createdAt),
-  );
-  for (const waffle of sorted) {
-    const item = makeElement("li", `waffle-item${waffle.fulfilled ? " is-fulfilled" : ""}`);
-    const details = makeElement("div");
-    details.append(makeElement("div", "waffle-person", waffle.recipient));
-    const byline = makeElement("div", "waffle-detail");
-    byline.append("From ", makeElement("strong", "", waffle.from));
-    details.append(byline);
-    if (waffle.note) details.append(makeElement("span", "waffle-note", waffle.note));
-
-    const actions = makeElement("div", "waffle-actions");
-    if (canMarkServed) {
-      if (waffle.fulfilled && !canEdit) {
-        const status = makeElement("span", "waffle-served-status", "Served ✓");
-        status.setAttribute("aria-label", `Waffle for ${waffle.recipient} served`);
-        actions.append(status);
-      } else {
-        const fulfill = makeElement("button", "fulfill-button", waffle.fulfilled ? "Reopen" : "Mark served");
-        fulfill.type = "button";
-        fulfill.setAttribute("aria-label", waffle.fulfilled
-          ? `Reopen waffle for ${waffle.recipient}`
-          : `Mark waffle for ${waffle.recipient} served`);
-        fulfill.addEventListener("click", () => updateWaffle(waffle.id, { fulfilled: !waffle.fulfilled }));
-        actions.append(fulfill);
-      }
-    }
-    if (canEdit) {
-      const remove = makeElement("button", "delete-button", "×");
-      remove.type = "button";
-      remove.setAttribute("aria-label", `Remove waffle for ${waffle.recipient}`);
-      remove.addEventListener("click", () => removeWaffle(waffle.id));
-      remove.title = "Remove waffle";
-      actions.append(remove);
-    }
-    item.append(details, actions);
-    waffleList.append(item);
-  }
-  waffleEmpty.hidden = state.waffles.length > 0;
+function updateVisibility() {
+  const privateScores = !board.scoresPublic && role !== "viewer" && role !== "editor";
+  const privateList = board.listsEnabled && !board.listsPublic && role !== "viewer" && role !== "editor";
+  document.querySelector("#score-section").hidden = privateScores;
+  document.querySelector("#private-score").hidden = !privateScores;
+  document.querySelector("#access-card").hidden = !privateScores && !privateList;
+  document.querySelector("#list-section").hidden = !board.listsEnabled || privateList;
+  document.querySelector("#player-entry").hidden = role !== "editor" || privateScores;
+  document.querySelector("#list-form").hidden = role !== "editor" || !board.listsEnabled || privateList;
+  document.querySelector("#settings").hidden = role !== "editor";
+  document.querySelector("#editor-button").hidden = role === "editor";
+  document.querySelector("#logout-button").hidden = !role;
+  document.querySelector("#access-label").textContent = role === "editor" ? "EDITOR ACCESS" : role === "viewer" ? "VIEWER ACCESS" : "PUBLIC VIEW";
+  document.querySelector("#score-heading").textContent = board.columns.join(" · ");
+  document.querySelector("#list-heading").textContent = board.listTitle;
+  document.querySelector("#board-title").textContent = board.title;
+  document.title = `${board.title} · Scoreboard Studio`;
+  renderScores();
+  renderList();
+  if (role === "editor") populateSettings();
 }
 
-function renderPlayers() {
-  const canEdit = role === "editor";
-  playerForm.hidden = !canEdit;
-  playerList.replaceChildren();
-  const sorted = [...state.players].sort((a, b) =>
-    (b.keepyUppies + b.shotsOnGoal) - (a.keepyUppies + a.shotsOnGoal) || a.name.localeCompare(b.name),
-  );
+function renderScores() {
+  const table = document.querySelector("#score-table");
+  table.replaceChildren();
+  const rows = [...state.players].sort((a, b) => total(b) - total(a) || a.name.localeCompare(b.name));
+  document.querySelector("#score-count").textContent = `${rows.length} ${rows.length === 1 ? "PLAYER" : "PLAYERS"}`;
+  document.querySelector("#score-empty").hidden = rows.length > 0 || !board.scoresPublic && role !== "editor" && role !== "viewer";
+  if (!board.scoresPublic && role !== "editor" && role !== "viewer") return;
 
-  for (const player of sorted) {
-    const row = makeElement("li", "player-row");
-    row.append(makeElement("span", "player-name", player.name));
-    row.append(scoreControls(player, "keepyUppies", "keepy-uppies"));
-    row.append(scoreControls(player, "shotsOnGoal", "shots on goal"));
-    row.append(makeElement("span", "player-points", String(player.keepyUppies + player.shotsOnGoal)));
-    if (canEdit) {
-      const remove = makeElement("button", "remove-player", "×");
+  const header = text("div", "score-row score-header");
+  header.append(text("span", "", "PLAYER"));
+  for (const column of board.columns) header.append(text("span", "", column.toUpperCase()));
+  header.append(text("span", "", "TOTAL"));
+  table.append(header);
+  for (const [index, player] of rows.entries()) {
+    const row = text("div", "score-row");
+    const name = text("span", "player-name", player.name);
+    name.dataset.rank = String(index + 1).padStart(2, "0");
+    row.append(name);
+    for (const [columnIndex, value] of player.scores.entries()) {
+      const cell = text("span", role === "editor" ? "score-cell editable" : "score-cell", "");
+      if (role === "editor") {
+        const minus = text("button", "stepper", "−");
+        minus.type = "button";
+        minus.disabled = value <= 0 || busy;
+        minus.setAttribute("aria-label", `Remove one ${board.columns[columnIndex]} from ${player.name}`);
+        minus.addEventListener("click", () => changeScore(player.id, columnIndex, -1));
+        const score = text("strong", "", String(value));
+        const plus = text("button", "stepper", "+");
+        plus.type = "button";
+        plus.disabled = busy;
+        plus.setAttribute("aria-label", `Add one ${board.columns[columnIndex]} to ${player.name}`);
+        plus.addEventListener("click", () => changeScore(player.id, columnIndex, 1));
+        cell.append(minus, score, plus);
+      } else cell.textContent = String(value);
+      row.append(cell);
+    }
+    const totalCell = text("span", "score-total", String(total(player)));
+    row.append(totalCell);
+    if (role === "editor") {
+      const remove = text("button", "remove-button", "×");
       remove.type = "button";
-      remove.setAttribute("aria-label", `Remove ${player.name} from scoreboard`);
-      remove.title = "Remove player";
-      remove.addEventListener("click", () => removePlayer(player.id));
+      remove.title = `Remove ${player.name}`;
+      remove.setAttribute("aria-label", `Remove ${player.name}`);
+      remove.disabled = busy;
+      remove.addEventListener("click", () => saveChange(() => { state.players = state.players.filter((entry) => entry.id !== player.id); }));
       row.append(remove);
     }
-    playerList.append(row);
+    table.append(row);
   }
-  playerEmpty.hidden = state.players.length > 0;
 }
 
-function scoreControls(player, property, label) {
-  const controls = makeElement("span", property === "shotsOnGoal" ? "score-controls shot-controls" : "score-controls");
-  const value = makeElement("span", "score-value", String(player[property]));
-  if (role !== "editor") {
-    controls.append(value);
-    return controls;
-  }
+function total(player) { return player.scores.reduce((sum, score) => sum + score, 0); }
 
-  const decrease = makeElement("button", "stepper", "−");
-  decrease.type = "button";
-  decrease.disabled = player[property] <= 0;
-  decrease.setAttribute("aria-label", `Remove one ${label} for ${player.name}`);
-  decrease.addEventListener("click", () => changeScore(player.id, property, -1));
-  const increase = makeElement("button", "stepper", "+");
-  increase.type = "button";
-  increase.setAttribute("aria-label", `Add one ${label} for ${player.name}`);
-  increase.addEventListener("click", () => changeScore(player.id, property, 1));
-  controls.append(decrease, value, increase);
-  return controls;
-}
-
-function render() {
-  const isPrivate = role === "viewer" || role === "editor";
-  accessStatus.textContent = role === "editor" ? "CREW ACCESS" : role === "viewer" ? "PRIVATE VIEW" : "PUBLIC VIEW";
-  logoutButton.hidden = !isPrivate;
-  refreshButton.disabled = isSaving || isRefreshing;
-  renderWaffles();
-  renderPlayers();
-}
-
-async function refresh(force = false) {
-  if (isSaving || isRefreshing || (document.hidden && !force)) return;
-  isRefreshing = true;
-  refreshButton.disabled = true;
-  refreshButton.classList.add("is-refreshing");
-  try {
-    const scores = await api("/api/scores");
-    state.players = scores.players;
-    if (localStorage.getItem(TOKEN_KEY)) {
-      const privateState = await api("/api/state");
-      state = privateState.state;
-      revision = privateState.revision;
-      role = privateState.role;
+function renderList() {
+  const list = document.querySelector("#list-items");
+  list.replaceChildren();
+  const rows = [...state.lists].sort((a, b) => Number(a.done) - Number(b.done));
+  document.querySelector("#list-empty").hidden = rows.length > 0;
+  for (const item of rows) {
+    const row = text("li", item.done ? "list-item done" : "list-item");
+    const label = text("span", "", item.text);
+    row.append(label);
+    if (role === "editor") {
+      const actions = text("span", "list-actions");
+      const done = text("button", "list-toggle", item.done ? "Reopen" : "Done");
+      done.type = "button";
+      done.disabled = busy;
+      done.addEventListener("click", () => saveChange(() => { item.done = !item.done; }));
+      const remove = text("button", "remove-button", "×");
+      remove.type = "button";
+      remove.disabled = busy;
+      remove.setAttribute("aria-label", `Remove ${item.text}`);
+      remove.addEventListener("click", () => saveChange(() => { state.lists = state.lists.filter((entry) => entry.id !== item.id); }));
+      actions.append(done, remove);
+      row.append(actions);
     }
-    render();
-    refreshStatus.textContent = `Updated ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
-  } catch (error) {
-    setMessage(error.message);
-    render();
-  } finally {
-    isRefreshing = false;
-    refreshButton.disabled = isSaving;
-    refreshButton.classList.remove("is-refreshing");
+    list.append(row);
   }
 }
 
-async function loadPrivateState() {
-  const result = await api("/api/state");
-  state = result.state;
-  revision = result.revision;
-  role = result.role;
-  render();
+function populateSettings() {
+  const fields = settingsForm.elements;
+  fields.title.value = board.title;
+  fields.columns.value = board.columns.join(", ");
+  fields.listTitle.value = board.listTitle;
+  fields.listsEnabled.checked = board.listsEnabled;
+  fields.scoresPublic.checked = board.scoresPublic;
+  fields.listsPublic.checked = board.listsPublic;
+  fields.editorPassword.value = "";
+  fields.viewerPassword.value = "";
+  fields.clearViewerPassword.checked = false;
 }
 
-async function commitChange(change, viewerSafe = false) {
-  if (role !== "editor" && !(role === "viewer" && viewerSafe)) {
-    setMessage("Sign in with the staff password to make changes.");
-    return;
-  }
-
-  pendingWrites += 1;
-  isSaving = true;
-  let previous;
-  const operation = writeQueue.then(async () => {
-    previous = structuredClone(state);
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      change();
-      render();
-      try {
-        const result = await api("/api/state", {
-          method: "PUT",
-          body: JSON.stringify({ state, revision }),
-        });
-        revision = result.revision;
-        return;
-      } catch (error) {
-        state = previous;
-        render();
-        if (error.status !== 409 || attempt === 2) throw error;
-        const latest = await api("/api/state");
-        state = latest.state;
-        revision = latest.revision;
-        previous = structuredClone(state);
-      }
-    }
-  });
-  writeQueue = operation.catch(() => {});
-  try {
-    await operation;
-  } catch (error) {
-    if (previous) {
-      state = role ? previous : { waffles: [], players: previous.players };
-    }
-    render();
-    setMessage(error.message);
-  } finally {
-    pendingWrites -= 1;
-    isSaving = pendingWrites > 0;
-    refreshButton.disabled = isSaving || isRefreshing;
-  }
-}
-
-function updateWaffle(id, updates) {
-  const viewerSafe = Object.keys(updates).length === 1 && updates.fulfilled === true;
-  return commitChange(() => {
-    state.waffles = state.waffles.map((waffle) => waffle.id === id ? { ...waffle, ...updates } : waffle);
-  }, viewerSafe);
-}
-
-function removeWaffle(id) {
-  return commitChange(() => {
-    state.waffles = state.waffles.filter((waffle) => waffle.id !== id);
-  });
-}
-
-function changeScore(id, property, amount) {
-  return commitChange(() => {
-    state.players = state.players.map((player) =>
-      player.id === id ? { ...player, [property]: Math.max(0, player[property] + amount) } : player,
-    );
-  });
-}
-
-function removePlayer(id) {
-  return commitChange(() => {
-    state.players = state.players.filter((player) => player.id !== id);
-  });
-}
-
-function openStaffLogin() {
-  loginError.textContent = "";
-  loginScreen.hidden = false;
-  document.querySelector("#password").focus();
-}
-
-function finishLogin(result) {
-  localStorage.setItem(TOKEN_KEY, result.token);
-  role = result.role;
-  loginForm.reset();
-  loginScreen.hidden = true;
-  loadPrivateState().catch((error) => setMessage(error.message));
-}
-
-loginForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  loginError.textContent = "";
-  const submit = loginForm.querySelector("button[type=submit]");
-  submit.disabled = true;
-  try {
-    const result = await api("/api/login", {
-      method: "POST",
-      body: JSON.stringify({
-        access: "editor",
-        password: new FormData(loginForm).get("password"),
-      }),
-    });
-    if (result.role !== "editor") {
-      loginError.textContent = "That is the viewer password. Use the staff password to manage the board.";
-      return;
-    }
-    finishLogin(result);
-  } catch (error) {
-    loginError.textContent = error.message;
-  } finally {
-    submit.disabled = false;
-  }
-});
-
-viewerForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  viewerError.textContent = "";
-  const submit = viewerForm.querySelector("button[type=submit]");
-  submit.disabled = true;
-  try {
-    const result = await api("/api/login", {
-      method: "POST",
-      body: JSON.stringify({
-        access: "viewer",
-        password: new FormData(viewerForm).get("password"),
-      }),
-    });
-    localStorage.setItem(TOKEN_KEY, result.token);
-    role = result.role;
-    viewerForm.reset();
-    await loadPrivateState();
-    if (role === "editor") setMessage("Crew access enabled.");
-  } catch (error) {
-    viewerError.textContent = error.message;
-  } finally {
-    submit.disabled = false;
-  }
-});
-
-waffleForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const fields = new FormData(waffleForm);
-  const waffle = {
-    id: crypto.randomUUID(),
-    recipient: fields.get("recipient").trim(),
-    from: fields.get("from").trim(),
-    note: fields.get("note").trim(),
-    fulfilled: false,
-    createdAt: new Date().toISOString(),
+function formBoard(form) {
+  const fields = form.elements;
+  const columns = fields.columns.value.split(",").map((column) => column.trim()).filter(Boolean);
+  if (columns.length < 1 || columns.length > 6) throw new Error("Use between one and six comma-separated score columns.");
+  return {
+    title: fields.title.value.trim(),
+    columns,
+    listTitle: fields.listTitle.value.trim(),
+    listsEnabled: fields.listsEnabled.checked,
+    scoresPublic: fields.scoresPublic.checked,
+    listsPublic: fields.listsPublic.checked,
   };
-  await commitChange(() => state.waffles.push(waffle));
-  if (role === "editor" && state.waffles.some((item) => item.id === waffle.id)) waffleForm.reset();
+}
+
+async function saveChange(change) {
+  if (role !== "editor" || busy) return;
+  const before = structuredClone(state);
+  change();
+  busy = true;
+  updateVisibility();
+  try { await persist(); }
+  catch (error) { state = before; updateVisibility(); say(error.message); }
+  finally { busy = false; updateVisibility(); }
+}
+
+async function persist(config = board, credentials = {}) {
+  const result = await api(`/api/boards/${encodeURIComponent(boardId)}`, {
+    method: "PUT",
+    body: JSON.stringify({ board: config, state, revision, ...credentials }),
+  });
+  revision = result.revision;
+}
+
+async function loadBoard() {
+  try {
+    const result = await api(`/api/boards/${encodeURIComponent(boardId)}`);
+    board = result.board;
+    state = result.state;
+    revision = result.revision;
+    role = result.role;
+    welcome.hidden = true;
+    boardView.hidden = false;
+    document.querySelector("#share-link").textContent = `${location.origin}${location.pathname}?board=${encodeURIComponent(boardId)}`;
+    updateVisibility();
+  } catch (error) {
+    welcome.hidden = true;
+    boardView.hidden = false;
+    boardView.innerHTML = "";
+    boardView.append(text("h1", "", "This scoreboard is unavailable."), text("p", "lede", error.message));
+  }
+}
+
+createForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = createForm.querySelector("button[type=submit]");
+  submit.disabled = true;
+  try {
+    const fields = createForm.elements;
+    const newBoard = formBoard(createForm);
+    const result = await api("/api/boards", {
+      method: "POST",
+      body: JSON.stringify({
+        board: newBoard,
+        editorPassword: fields.editorPassword.value,
+        viewerPassword: fields.viewerPassword.value,
+      }),
+    });
+    boardId = result.id;
+    localStorage.setItem(TOKEN_PREFIX + boardId, result.token);
+    history.replaceState(null, "", `?board=${encodeURIComponent(boardId)}`);
+    await loadBoard();
+    say("Your board is ready. Save its link and editor password.");
+  } catch (error) { say(error.message); }
+  finally { submit.disabled = false; }
 });
 
 playerForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const name = new FormData(playerForm).get("name").trim();
-  const player = { id: crypto.randomUUID(), name, keepyUppies: 0, shotsOnGoal: 0 };
-  await commitChange(() => state.players.push(player));
-  if (role === "editor" && state.players.some((item) => item.id === player.id)) {
-    playerForm.reset();
-    document.querySelector("#player-name").focus();
-  }
+  if (!name) return;
+  await saveChange(() => state.players.push({ id: crypto.randomUUID(), name, scores: board.columns.map(() => 0) }));
+  if (state.players.some((player) => player.name === name)) playerForm.reset();
 });
 
-logoutButton.addEventListener("click", () => {
-  localStorage.removeItem(TOKEN_KEY);
+listForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const value = new FormData(listForm).get("text").trim();
+  if (!value) return;
+  await saveChange(() => state.lists.push({ id: crypto.randomUUID(), text: value, done: false }));
+  if (state.lists.some((item) => item.text === value)) listForm.reset();
+});
+
+settingsForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = settingsForm.querySelector("button[type=submit]");
+  submit.disabled = true;
+  try {
+    const nextBoard = formBoard(settingsForm);
+    const nextState = structuredClone(state);
+    nextState.players = nextState.players.map((player) => ({
+      ...player,
+      scores: nextBoard.columns.map((_, index) => player.scores[index] || 0),
+    }));
+    const fields = settingsForm.elements;
+    busy = true;
+    board = nextBoard;
+    state = nextState;
+    updateVisibility();
+    await persist(nextBoard, {
+      editorPassword: fields.editorPassword.value || undefined,
+      viewerPassword: fields.viewerPassword.value || undefined,
+      clearViewerPassword: fields.clearViewerPassword.checked,
+    });
+    populateSettings();
+    say("Board settings saved.");
+  } catch (error) {
+    say(error.message);
+    await loadBoard();
+  } finally { busy = false; submit.disabled = false; updateVisibility(); }
+});
+
+accessForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  accessError.textContent = "";
+  const submit = accessForm.querySelector("button[type=submit]");
+  submit.disabled = true;
+  try {
+    const fields = accessForm.elements;
+    const result = await api(`/api/boards/${encodeURIComponent(boardId)}/login`, {
+      method: "POST",
+      body: JSON.stringify({ access: fields.access.value, password: fields.password.value }),
+    });
+    localStorage.setItem(TOKEN_PREFIX + boardId, result.token);
+    accessForm.reset();
+    await loadBoard();
+  } catch (error) { accessError.textContent = error.message; }
+  finally { submit.disabled = false; }
+});
+
+document.querySelector("#editor-button").addEventListener("click", () => {
+  accessForm.elements.access.value = "editor";
+  document.querySelector("#access-card").hidden = false;
+  accessForm.elements.password.focus();
+});
+document.querySelector("#refresh-button").addEventListener("click", () => loadBoard());
+document.querySelector("#logout-button").addEventListener("click", () => {
+  localStorage.removeItem(TOKEN_PREFIX + boardId);
   role = null;
-  state.waffles = [];
-  render();
-  void refresh();
+  loadBoard();
 });
 
-document.querySelector("#staff-login-button").addEventListener("click", openStaffLogin);
-refreshButton.addEventListener("click", () => refresh(true));
-document.querySelector("#close-login").addEventListener("click", () => { loginScreen.hidden = true; });
-loginScreen.addEventListener("click", (event) => {
-  if (event.target === loginScreen) loginScreen.hidden = true;
-});
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && !loginScreen.hidden) loginScreen.hidden = true;
-});
-
-function setWafflePanelMinimized(minimized) {
-  workspace.classList.toggle("waffle-collapsed", minimized);
-  minimizeButton.setAttribute("aria-expanded", String(!minimized));
-  minimizeButton.setAttribute("aria-label", minimized ? "Show waffle panel" : "Minimize waffle panel");
-  restoreWaffleButton.hidden = !minimized;
-  (minimized ? restoreWaffleButton : minimizeButton).focus();
-}
-
-minimizeButton.addEventListener("click", () => {
-  setWafflePanelMinimized(true);
-});
-restoreWaffleButton.addEventListener("click", () => setWafflePanelMinimized(false));
-
-function setPanelRatio(ratio) {
-  const width = workspace.getBoundingClientRect().width;
-  const minPercent = Math.min(50, (260 / width) * 100);
-  const bounded = Math.min(100 - minPercent, Math.max(minPercent, ratio));
-  workspace.style.setProperty("--waffle-width", `${bounded}%`);
-  splitter.setAttribute("aria-valuemin", String(Math.round(minPercent)));
-  splitter.setAttribute("aria-valuemax", String(Math.round(100 - minPercent)));
-  splitter.setAttribute("aria-valuenow", String(Math.round(bounded)));
-  localStorage.setItem("festival-panel-ratio", String(bounded));
-}
-
-splitter.addEventListener("pointerdown", (event) => {
-  if (window.matchMedia("(max-width: 680px)").matches) return;
-  event.preventDefault();
-  splitter.setPointerCapture(event.pointerId);
-  const update = (pointerEvent) => {
-    const bounds = workspace.getBoundingClientRect();
-    setPanelRatio(((pointerEvent.clientX - bounds.left) / bounds.width) * 100);
-  };
-  update(event);
-  splitter.addEventListener("pointermove", update);
-  splitter.addEventListener("pointerup", () => splitter.removeEventListener("pointermove", update), { once: true });
-});
-
-splitter.addEventListener("keydown", (event) => {
-  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-  event.preventDefault();
-  const current = Number(splitter.getAttribute("aria-valuenow"));
-  setPanelRatio(current + (event.key === "ArrowRight" ? 2 : -2));
-});
-
-dashboard.hidden = false;
-const savedRatio = Number(localStorage.getItem("festival-panel-ratio"));
-if (Number.isFinite(savedRatio) && savedRatio > 0) setPanelRatio(savedRatio);
-render();
-void refresh();
-refreshTimer = setInterval(refresh, REFRESH_INTERVAL);
+if (boardId) loadBoard();
+else welcome.hidden = false;
