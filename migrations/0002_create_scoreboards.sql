@@ -43,7 +43,7 @@ SELECT
           CASE WHEN COALESCE(json_extract(waffle.value, '$.note'), '') = '' THEN ''
             ELSE ' — ' || json_extract(waffle.value, '$.note') END
         ),
-        'done', COALESCE(json_extract(waffle.value, '$.fulfilled'), 0)
+        'done', json(CASE WHEN COALESCE(json_extract(waffle.value, '$.fulfilled'), 0) <> 0 THEN 'true' ELSE 'false' END)
       )) FROM json_each(d.data, '$.waffles') AS waffle
     ), '[]'))
   ), d.revision, d.updated_at, d.updated_at
